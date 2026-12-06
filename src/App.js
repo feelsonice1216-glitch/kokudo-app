@@ -30,6 +30,20 @@ const PREF_REGION = {
   '福岡県': '九州・沖縄', '佐賀県': '九州・沖縄', '長崎県': '九州・沖縄', '熊本県': '九州・沖縄', '大分県': '九州・沖縄', '宮崎県': '九州・沖縄', '鹿児島県': '九州・沖縄', '沖縄県': '九州・沖縄',
 };
 const shopRegion = (prefecture) => PREF_REGION[prefecture] || '';
+/* 販売中止店で取得した場合、メモに記録を残す */
+const DISCONTINUED_NOTE = '販売中止店で取得';
+const addDiscontinuedNote = (stickersIn, shopsIn) => {
+  let changed = false;
+  const out = stickersIn.map(s => {
+    if (!s.acquired || !s.acquiredShopId) return s;
+    const sh = shopsIn.find(x => x.id === s.acquiredShopId);
+    if (!sh || !(sh.name || '').includes('（販売中止）')) return s;
+    if ((s.memo || '').includes(DISCONTINUED_NOTE)) return s;
+    changed = true;
+    return { ...s, memo: (s.memo ? s.memo + '\n' : '') + DISCONTINUED_NOTE };
+  });
+  return changed ? out : stickersIn;
+};
 /* 同じ国道番号のステッカーを1件にまとめる（店舗は付け替え、同じ店は1件にする） */
 const cleanDuplicateStickers = (stickersIn, shopsIn) => {
   const rank = (s) => (s.acquired ? 3 : (s.visitedOnly ? 2 : 1));
@@ -127,7 +141,7 @@ const fmtMin = (min) => {
 };
 
 /* 画面に表示するバージョン（反映確認用）。更新のたびに変更する */
-const APP_BUILD = '2026-10-15-3';
+const APP_BUILD = '2026-10-16-1';
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 /* 端末に保存する表示・動作設定 */
@@ -965,6 +979,13 @@ export default function App() {
     reader.readAsText(file);
     e.target.value = '';
   };
+
+  /* 販売中止店で取得したステッカーに、メモの記録を付ける */
+  useEffect(() => {
+    if (!ready) return;
+    const next = addDiscontinuedNote(stickers, shops);
+    if (next !== stickers) setStickers(next);
+  }, [ready, stickers, shops]);
 
   /* 起動時に、同じ国道番号の重複があれば1件にまとめる */
   useEffect(() => {
