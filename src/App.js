@@ -141,7 +141,7 @@ const fmtMin = (min) => {
 };
 
 /* 画面に表示するバージョン（反映確認用）。更新のたびに変更する */
-const APP_BUILD = '2026-10-16-1';
+const APP_BUILD = '2026-10-16-2';
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 /* 端末に保存する表示・動作設定 */
@@ -637,6 +637,7 @@ export default function App() {
   const [shops, setShops] = useState([]);
   const [ready, setReady] = useState(false);
   const [masterLoading, setMasterLoading] = useState(false);
+  const [masterChanges, setMasterChanges] = useState([]);
   const stickersRef = useRef(stickers); stickersRef.current = stickers;
   const shopsRef = useRef(shops); shopsRef.current = shops;
   const [view, setView] = useState('home');
@@ -1007,6 +1008,7 @@ export default function App() {
         const res = await fetch('/kokudo-master.json', { cache: 'no-cache' });
         if (!res.ok) return;
         const incoming = await res.json();
+        if (!cancelled) setMasterChanges(Array.isArray(incoming.changes) ? incoming.changes : []);
         const stored = localStorage.getItem('kokudo-master-version');
         if (incoming.version && incoming.version === stored) return;
         const { nextStickers, nextShops } = applyMasterData(incoming, stickersRef.current, shopsRef.current);
@@ -1095,7 +1097,7 @@ export default function App() {
         {view === 'collectionfile' && <CollectionFileView stickers={stickers} shops={shops} onOpen={openEditor} />}
         {view === 'visitplan' && <VisitPlanView stickers={stickers} shops={shops} onOpen={openEditor} onToggleWantToVisit={toggleWantToVisit} onToggleRevisit={toggleRevisit} visitSortPref={visitSortPref} setVisitSortPref={setVisitSortPref} />}
         {view === 'album' && <AlbumView stickers={stickers} shops={shops} onOpen={openEditor} />}
-        {view === 'stats' && <StatsView stats={stats} stickers={stickers} shops={shops} almostEnabled={almostEnabledPref} chartTypePref={chartTypePref} />}
+        {view === 'stats' && <StatsView stats={stats} stickers={stickers} shops={shops} almostEnabled={almostEnabledPref} chartTypePref={chartTypePref} changes={masterChanges} />}
         {view === 'settings' && (
           <SettingsView
             onExportJSON={exportJSON} onExportCSV={exportCSV} onImport={importFile}
@@ -2279,7 +2281,7 @@ function VisitPlanView({ stickers, shops, onOpen, onToggleWantToVisit, onToggleR
 /*  統計                                                                */
 /* ------------------------------------------------------------------ */
 
-function StatsView({ stats, stickers, shops, almostEnabled, chartTypePref }) {
+function StatsView({ stats, stickers, shops, almostEnabled, chartTypePref, changes = [] }) {
   const pieData = [{ name: '取得済み', value: stats.acquired }, { name: '未取得', value: stats.pending }];
 
   const thisMonthCount = useMemo(() => {
@@ -2444,7 +2446,24 @@ function StatsView({ stats, stickers, shops, almostEnabled, chartTypePref }) {
         </div>
       </div>
 
-      <div className="panel" style={{ padding: 20, marginTop: 16 }}>
+      <div className="panel" style={{ padding: 20, marginBottom: 16 }}>
+          <div className="panel-title">販売店の変更履歴</div>
+          {changes.length === 0 ? (
+            <p style={{ fontSize: 13, color: 'var(--muted)', margin: '8px 0 0' }}>変更履歴はまだありません。</p>
+          ) : (
+            <ul style={{ listStyle: 'none', padding: 0, margin: '8px 0 0' }}>
+              {[...changes].sort((a, b) => String(b.date).localeCompare(String(a.date))).map((c, i) => (
+                <li key={i} style={{ display: 'flex', gap: 10, alignItems: 'baseline', padding: '7px 0', borderBottom: '1px solid var(--line)', fontSize: 13 }}>
+                  <span style={{ width: 84, flexShrink: 0, color: 'var(--muted)' }}>{c.date}</span>
+                  <span style={{ width: 64, flexShrink: 0, fontWeight: 600, color: c.type === '追加' ? '#2E9E4F' : (c.type === '削除' ? '#767b85' : '#C0392B') }}>{c.type}</span>
+                  <span style={{ flex: 1, minWidth: 0 }}>国道{c.routeNumber}号　{c.name}（{c.prefecture}）{c.note ? ` ・ ${c.note}` : ''}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="panel" style={{ padding: 20, marginTop: 16 }}>
         <div className="panel-title">都道府県別 残り枚数ランキング</div>
         <div style={{ marginTop: 8 }}>
           <select value={rankSort} onChange={e => setRankSort(e.target.value)}>
